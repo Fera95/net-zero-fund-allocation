@@ -1,0 +1,7 @@
+# Dependencies for the local (non-Databricks) parts of this repo:
+# use_cases/, adapters/tableau/, and the pytest suite under tests/.
+# Databricks notebooks (adapters/databricks/) install their own
+# dependencies inline via %pip and do not need this file.
+pandas>=2.2
+pytest>=8.0
+tableauhyperapi>=0.0.19000

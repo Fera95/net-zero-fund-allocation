@@ -40,3 +40,34 @@ score for that authority) rather than imputing a waste figure from data that was
 there, or silently scoring them 0 on a lane that doesn't apply. Every row's actual weights used
 are returned alongside the score (see `use_cases/compute_priority_index.py`), so "why did X rank
 above Y" can always be answered by pointing at real, visible numbers rather than a black box.
+
+## Gold export and the .hyper extract: versioned data, schema-agnostic adapter (Issue #13)
+
+**CSV, not Parquet, as the export format.**
+Both satisfy the acceptance criterion. CSV was chosen because it is human-readable and
+git-diffable (a reviewer can open it without tooling) and because the `.hyper` builder can read
+it with plain `pandas.read_csv`, with no `pyarrow`/columnar dependency to install on a machine
+that only needs to run this one script. The cost is a slightly larger file and looser type
+information than Parquet carries natively — acceptable at this data volume (low thousands of
+rows per table).
+
+**The `.hyper` builder infers schema from the CSV instead of hardcoding Gold's columns.**
+`adapters/tableau/hyper_extract_builder.py` has no knowledge of `la_code`,
+`emissions_per_capita_t_co2e`, or any other specific Gold column — it maps whatever columns and
+pandas dtypes it finds in each CSV to the closest Hyper `SqlType`. **Trade-off accepted**: an
+unrecognised or mixed-type column silently falls back to text rather than failing loudly, which
+would hide a genuine upstream type regression. The alternative — a fixed schema per Gold table,
+validated explicitly — was rejected for v1 because it would require editing this adapter every
+time a Gold column is added or renamed, coupling an infrastructure/adapter concern to a domain
+schema that is still evolving. Revisiting this (an explicit schema contract, checked at export
+time) is reasonable follow-up work once the Gold schema stabilises.
+
+**Why this step runs locally, not inside Databricks.**
+Databricks Free Edition has restricted outbound internet and no built-in way to produce a
+`.hyper` file; `tableauhyperapi` also bundles its own database engine binary that has nothing to
+do with Spark. Splitting the work — export Gold to CSV from Databricks, build the `.hyper` file
+from those CSVs anywhere else — keeps the Databricks side simple (one `toPandas().to_csv()` per
+table) and makes the Tableau-specific logic unit-testable with `pytest` and zero cluster
+dependency (see `tests/test_hyper_extract_builder.py`, which opens the produced `.hyper` file
+with the same engine Tableau Desktop uses and reads rows back, including a real null round-tripping
+correctly as SQL `NULL`).
