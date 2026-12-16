@@ -289,3 +289,58 @@ two differently-united lanes. The workbook was saved locally the same way as Iss
 sheet — via "Guardar como..." to the existing local `.twb` path, not the plain "Guardar", which in
 this Tableau Public build prompts for a cloud sign-in even for a file that was opened from local
 disk.
+
+## Dashboard assembly: retrofitting tooltip consistency, and what the caveats panel does (and
+doesn't) cover (Issue #17)
+
+**Tooltip audit surfaced one sheet built before the project's labelling convention existed, and
+one Spanish-locale gotcha fixed twice.** Issue #17's "tooltips, labels, and formatting consistent
+across every view" criterion was treated as a genuine audit, not a box to tick. "Priority and Lane
+Split" (built in Issue #14, before Issue #15 established the fully-labelled, unit-aware tooltip
+convention used on the map) still shipped Tableau's bare default tooltip — unlabelled field names
+and a raw, unformatted number for the stacked measure. `La Code`, `Priority Score`, and `Rank`
+were added to the Detail shelf to make them addressable, and the tooltip was rewritten to match
+the map's convention (name, code, score, rank, then the hovered lane's labelled contribution).
+Two distinct locale issues surfaced while doing this, both confirmed via the tooltip editor's own
+live preview rather than assumed: aggregate function names inside `<FieldName>` bracket syntax
+must match the UI's display language (`<SUMA(...)>`, not `<SUM(...)>`, since this Tableau
+install's UI is in Spanish) for ordinary scalar fields — but the generated `Valores de medidas`
+(Measure Values) pseudo-field must *not* be wrapped in an aggregation function at all:
+`<Valores de medidas>` alone, since it is already a per-mark aggregate. `<SUMA(Valores de
+medidas)>` parses without error but silently fails to resolve, in both the static preview and a
+live on-sheet hover — a trap that would be easy to ship unnoticed without checking the live
+tooltip, not just the dialog's preview. The "Trend and Comparison" sheet's tooltip was similarly
+upgraded from Tableau's bare default (unlabelled year/value pairs) to a version that names which
+series is which (`"Selected Authority" = <Parámetros.Selected Authority>` — again needing the
+Spanish parameter-namespace keyword, not the English `Parameters.`) and states the unit ambiguity
+inherent in a shared axis (`kt CO2e for Climate · MW for Renewable — see Programme Lane filter`)
+rather than leaving a viewer to guess which unit a given line is in.
+
+**Layout: a 2x2-ish tile, not three stacked views.** The three sheets were assembled as a tiled
+grid — map and bar chart side by side on top, trend chart spanning the full height of the left
+column underneath the map, legends/filters/parameter control in a right-hand column — rather than
+one long vertical scroll, so a board member sees priority ranking (the bar chart), geographic
+distribution (the map), and historical trend in one screen without scrolling, directly serving the
+issue's "trust the numbers without reading the Written Summary first" framing. `Sector` and
+`Region` quick filters (present on the standalone "Trend and Comparison" worksheet) were
+deliberately removed from the dashboard instance only, not from the underlying worksheet, since
+they add analyst-level drill-down depth that isn't needed for a board member's first read;
+`Programme Lane` (Climate vs. Renewable) and the `Selected Authority` parameter were kept, since
+switching the compared authority and lane is central to what the trend chart is for.
+
+**The caveats panel states scope and known gaps; it does not restate the Written Summary's
+reasoning.** The "how to read this / data caveats" text panel is deliberately short, sized to fit
+the dashboard's remaining vertical space rather than claiming a full-width banner, trading
+completeness for something a board member will actually read before the charts. It covers:
+Priority Score's three-lane composition and weights (Climate 40%, Renewable 30%, Waste — England
+only — 30%); the map's centroid-based plotting, not administrative boundaries (Issue #15); the
+renewable-lane trend's partial pre-2020 source coverage, 28 of 361 authorities (Issue #16); the
+already-corrected Kingston upon Thames emissions figure (Issue #14/#15); and that the dashboard
+runs off a static CSV/.hyper extract rather than a live connection (Issue #13). It intentionally
+does not re-explain *why* each trade-off was made — that is what this Addendum and the Written
+Summary are for — only *that* each one exists, so a reader knows where to look twice before
+trusting a specific number.
+
+**Save.** As with Issues #15 and #16, the workbook was saved locally via "Guardar como..." to the
+existing local `.twb` path, not the plain "Guardar", which in this Tableau Public build prompts
+for a cloud sign-in this environment doesn't need.
