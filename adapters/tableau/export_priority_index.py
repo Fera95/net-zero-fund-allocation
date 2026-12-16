@@ -99,9 +99,21 @@ def main() -> None:
 
     result = compute_priority_index(merged)
     result = result.merge(merged[["la_code", "la_name"]], on="la_code", how="left")
+
+    # Each lane's actual weighted contribution to priority_score (weight_used *
+    # score). Precomputed here, rather than left for Tableau calculated fields,
+    # so a stacked bar built straight from these columns sums to priority_score
+    # exactly -- the allocation split is read off the data, not recomputed by
+    # a chart author who might apply the wrong weight.
+    result["climate_contribution"] = result["climate_weight_used"] * result["climate_score"]
+    result["renewable_contribution"] = result["renewable_weight_used"] * result["renewable_score"]
+    result["waste_contribution"] = (result["waste_weight_used"] * result["waste_score"]).fillna(0)
+
     result = result[
-        ["rank", "la_code", "la_name", "priority_score", "climate_score", "renewable_score",
-         "waste_score", "climate_weight_used", "renewable_weight_used", "waste_weight_used"]
+        ["rank", "la_code", "la_name", "priority_score",
+         "climate_score", "renewable_score", "waste_score",
+         "climate_weight_used", "renewable_weight_used", "waste_weight_used",
+         "climate_contribution", "renewable_contribution", "waste_contribution"]
     ]
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
