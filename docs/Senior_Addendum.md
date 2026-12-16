@@ -136,3 +136,50 @@ the dashboard work from Issue #14 onward connects Tableau to the exported CSVs d
 component of the user story is delivered and correct — but the CSV, not the `.hyper` file, is what
 actually gets consumed by Tableau Public in this environment. Revisit this only if the project
 moves to a full Tableau Desktop/Server license, where `.hyper` extracts are fully supported.
+
+## Map sheet build: symbol encoding and tooltip (Issue #15)
+
+With the centroid join in place (previous section), the "Priority Map" worksheet was built in
+the real Tableau Public workbook as follows, each choice tied back to a specific US-15 acceptance
+criterion:
+
+**Mark type: filled circle, not the default "Automatic" shape.** `long`/`lat` on
+Columnas/Filas (as the continuous, non-aggregated-in-practice measures they are — one row per
+authority means `SUM` and the raw value coincide) with `La Name` on Detalle breaks the view into
+one mark per authority (361 marks, confirmed via the status bar), rendering recognisably as the
+shape of Great Britain against the base map. The mark type was set explicitly to Círculo so every
+authority renders identically regardless of how Tableau's "Automatic" heuristic might otherwise
+guess.
+
+**Colour-blind-safe palette, chosen explicitly, not left on default.** `priority_score` on the
+Color shelf, with the palette changed from Tableau's default single-hue "Automático" to
+**Naranja-azul divergente** (Orange-Blue Diverging) — a ColorBrewer-derived, colour-blind-safe
+diverging palette — via Marcas → Color → Editar colores. "Inverso" was checked so the mapping
+reads intuitively for this audience (high `priority_score` / most funding need → red/hot; low
+need → blue/cool), rather than the library default direction. This directly satisfies US-15's
+"colour-blind-safe palette used" criterion as an explicit, visible choice rather than an
+accidental default.
+
+**Dual encoding: size as well as colour.** `priority_score` was also dragged onto the Tamaño
+shelf, so the highest-need authorities are both the reddest *and* the largest marks — redundant
+encoding that keeps the map legible for anyone who can't distinguish the colour ramp, and
+satisfies the "shaded **or** sized" criterion with both rather than a single channel.
+
+**Tooltip: every field, every unit, explicitly authored — not Tableau's auto-generated default.**
+All nine remaining fields (`la_code`, `emissions_kt_co2e_2024`, `emissions_per_capita_t_co2e`,
+`pct_change_2019_2024`, `renewable_capacity_mw_per_capita`, `recycling_rate_pct_england_only`,
+`residual_kg_per_household_england_only`, `priority_score`, `rank`) were added to the Detalle
+shelf so they're addressable in the tooltip, then the tooltip text itself was rewritten from
+Tableau's auto-generated field-name dump into a labelled, grouped layout with the unit named next
+to every number: `kt CO2e`, `t CO2e/capita`, `%`, `MW/capita`, `kg/household`. Fields are grouped
+by the same climate/renewable/waste lanes (with their weights, 40/30/30) used in
+`compute_priority_index`, plus `la_code` alongside the authority name and `rank` alongside
+`priority_score`, so a reviewer can see at a glance both *how much* an authority needs funding and
+*why* — directly satisfying US-15's "units labelled (kt CO2e, %, etc.) in every tooltip"
+criterion. Verified live against a real mark (Peterborough, E06000031: priority score 0.5641,
+rank 37 of 361, emissions 1,077 kt CO2e, 4.81 t CO2e/capita, -13.7% change, 0.00050 MW/capita
+renewable capacity, 41.30% recycling rate, 775.1 kg/household residual waste) before saving.
+
+The worksheet was renamed from the default "Hoja 2" to **"Priority Map"** and the workbook saved
+locally (File → Guardar — the plain local save, not "Guardar en Tableau Public...", which would
+prompt a cloud sign-in this environment doesn't need).
