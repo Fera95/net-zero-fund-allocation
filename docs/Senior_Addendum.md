@@ -183,3 +183,109 @@ renewable capacity, 41.30% recycling rate, 775.1 kg/household residual waste) be
 The worksheet was renamed from the default "Hoja 2" to **"Priority Map"** and the workbook saved
 locally (File → Guardar — the plain local save, not "Guardar en Tableau Public...", which would
 prompt a cloud sign-in this environment doesn't need).
+
+## Trend/comparison view: data architecture, scope, and a bounded renewable-lane gap (Issue #16)
+
+**Why a new export, not a second pass through `gold_ghg_metrics.csv`.** US-16 asks "is this
+getting better or worse" — a *time-series* question — but every existing `gold_*.csv` carries a
+*snapshot* grain (one row per authority, for whichever single year a metric is computed against).
+`gold_ghg_metrics.csv` specifically only has three years baked in as separate columns
+(`emissions_kt_co2e_2005`, `_2019`, `_2024`), confirmed by reading it directly: not a trend line,
+three points. Rather than force a second, awkward pass through a table that was never shaped for
+this, `adapters/tableau/export_lane_trend.py` aggregates directly from the same raw DESNZ
+emissions and renewable-electricity national-statistics releases that `bronze_ingestion_job.py`
+already loads into this project's Bronze layer. This repo has no committed Silver/Gold *trend*
+job to extend — only Bronze ingestion — and there is no live Databricks cluster in this
+environment to build and verify one against, so the new adapter is framed explicitly (in its own
+module docstring) as the tested, run-against-real-data equivalent of that notional Gold job,
+consistent with the trade-off already made for the `.hyper`/CSV limitation and the
+Barnsley/Sheffield fix below.
+
+**Two programme lanes, not three.** US-16's own wording — "trend line(s) 2005–2024 for *at least*
+emissions" — anticipates partial coverage beyond the mandatory lane. Two lanes were built:
+**Climate** (emissions, the full 2005–2024 window, by LA GHG Sector) and **Renewable** (capacity,
+2014–2025, by technology). **Waste was deliberately excluded**: the only waste dataset available
+(`Waste+Collection+data+England+2024-25.csv`) is a single year, England-only — there is no second
+point to draw a line through, and fabricating one would be worse than the gap itself. This is a
+data-availability limit, stated plainly rather than papered over.
+
+**The emissions lane has no boundary-continuity problem — verified, not assumed.** Local
+authority boundaries changed materially over 2005–2024 (the May-2023 unitary reorganisation of
+Cumbria, North Yorkshire, and Somerset chief among them — see `Boundary_Mapping_Notes.md`). Before
+building anything, the raw GHG release was checked directly: every one of 2005–2024's 20 years
+carries exactly 361 distinct local authority codes, the *current* post-reorg set — `Cumberland`
+and `Westmorland and Furness` appear as far back as 2005, while predecessor names (`Cumbria`,
+`Allerdale`, `Carlisle`, `Craven`) do not appear at all. DESNZ retrospectively restates this
+release onto the current boundary for its entire historical window, so the mandatory Climate lane
+needed no remapping.
+
+**The renewable lane does have one — bounded, quantified, and documented rather than hidden.**
+The renewable-electricity release reports each year's *actual* contemporary authority structure,
+so pre-reorg years show predecessor authorities instead of today's names. Of the 361 current
+authorities, **336 have full 12-year (2014–2025) renewable coverage** and **28 have partial
+coverage** (0 have none), broken down by cause:
+
+- 4 are the May-2023 unitary group — `Cumberland`, `Westmorland and Furness`, `North Yorkshire`,
+  `Somerset` — covering 2020–2025 (6 years).
+- 5 are the 2019 unitary group — `Bournemouth, Christchurch and Poole`, `Dorset`,
+  `Buckinghamshire`, `East Suffolk`, `West Suffolk` — covering 2016–2025 (10 years).
+- All 11 Northern Ireland councils and 4 Scottish councils (`Fife`, `Perth and Kinross`,
+  `Glasgow City`, `North Lanarkshire`) cover 2019–2025 (7 years) — not a boundary reorganisation,
+  but a DESNZ reporting/data-availability gap specific to those nations in the earlier years of
+  this release.
+- 4 further England authorities (`Northumberland`, `North Northamptonshire`,
+  `West Northamptonshire`, `Gateshead`) also cover only 2019–2025 (7 years), with no boundary
+  reorganisation to explain it — the same kind of plain reporting gap.
+
+Predecessor-authority rows (e.g. `Allerdale`) are kept under their own legacy `la_code`/`la_name`
+rather than silently remapped or dropped, so no data is lost — but the Renewable line for these 28
+current authorities will show a gap before their first available year, against a clean,
+continuous line for the other 333.
+
+**Barnsley/Sheffield — the same Issue #8 fix, reused rather than re-derived.** The renewable
+workbook uses the standard ONS codes (`E08000016`/`E08000019`) for Barnsley/Sheffield, while this
+project's Gold sources standardised on `E08000038`/`E08000039` (see `export_priority_map.py`'s
+`CENTROID_CODE_FIXES`). Confirmed directly: before the fix, those two authorities had zero
+renewable-lane rows under their current code; `RENEWABLE_CODE_FIXES` in `export_lane_trend.py`
+resolves it, verified by re-running the adapter against real data (zero authorities missing,
+down from two) and by a dedicated unit test.
+
+**A unified long-format schema, so one filter and one parameter drive both lanes.**
+`gold_lane_trend.csv` (113,032 rows) shares a single `sector` column across both lanes
+(LA GHG Sector for Climate, technology for Renewable — these are unrelated category sets that
+happen to share one column so Tableau needs only one filter pill), and a single, consistently
+computed per-capita basis: population is always sourced from the Climate lane's own
+`population_thousands` and joined onto Renewable rows by `(la_code, calendar_year)`, rather than
+mixing a per-person basis (Climate) with the renewable release's own per-household basis.
+Renewable rows for year 2025 (outside Climate's 2005–2024 coverage) or for pre-reorg predecessor
+`la_code`s get a deliberately null population and `metric_per_capita` — left null, not estimated.
+
+**Worksheet build ("Trend and Comparison"), on real Tableau Public data.** `gold_lane_trend.csv`
+was added as a new data source, and the Climate/Renewable unit mismatch (kt CO2e vs. MW) was
+caught immediately on first build — `Calendar Year` on Columnas and `SUM([Selected Authority
+Value])` on Filas, with no Programme Lane filter, summed CO2e and MW together into a single
+meaningless number that fell off a cliff in year 2025 (where only Renewable data exists). A
+`Programme Lane` quick filter, defaulted to **Climate** alone (satisfying the "at least emissions"
+criterion directly), fixed this. Two calculated fields drive the comparison itself, both plain
+aggregate expressions — no LOD calculations, so every result is already correct under whichever
+Region/Sector/Programme Lane filters are active, with no "add to context" workaround needed:
+
+- `Selected Authority` = `IF [La Name] = [Selected Authority] THEN [Metric Value] END` (the
+  `[Selected Authority]` parameter, a string parameter pre-populated with all 361 authority
+  names, default `Birmingham`), summed per year.
+- `National Average Metric` = `SUM([Metric Value]) / COUNTD([La Code])` — the mean per authority
+  across whatever's currently in view, so it automatically re-weights correctly if Region or
+  Sector is filtered down to a subset, with no separate calculation needed per filter state.
+
+Both were merged onto one shared axis (dragging `National Average Metric` onto the existing
+`Selected Authority` axis, which Tableau combines into a `Valores de medidas`/`Nombres de medidas`
+pair) — satisfying "compare a selected area against peers or the national average" as two
+colour-coded lines on one chart rather than a separate reference line disconnected from the
+comparison it's meant to support. `Region` and `Sector` were added as quick filters alongside
+`Programme Lane`, covering the issue's third criterion ("filter/drill-down by region, sector, and
+programme lane") directly. The shared Y axis was retitled to spell out that its unit depends on
+the Programme Lane filter (`kt CO2e` for Climate, `MW` for Renewable), since one axis now serves
+two differently-united lanes. The workbook was saved locally the same way as Issue #15's map
+sheet — via "Guardar como..." to the existing local `.twb` path, not the plain "Guardar", which in
+this Tableau Public build prompts for a cloud sign-in even for a file that was opened from local
+disk.
