@@ -71,3 +71,18 @@ table) and makes the Tableau-specific logic unit-testable with `pytest` and zero
 dependency (see `tests/test_hyper_extract_builder.py`, which opens the produced `.hyper` file
 with the same engine Tableau Desktop uses and reads rows back, including a real null round-tripping
 correctly as SQL `NULL`).
+
+**Finding: Tableau Public refuses a locally-built `.hyper` file, so the dashboard connects to CSV instead.**
+Opening `net_zero_fund_gold.hyper` in Tableau Public 2026.3 (the free edition available for this
+assessment) fails with *"Este libro de trabajo no se puede abrir con Tableau Public. Actualice a
+Tableau Professional para abrir este archivo"* — a licensing restriction of Tableau Public, not a
+defect in the file: the same file opens and reads back correctly through the Hyper API itself
+(`tests/test_hyper_extract_builder.py` proves this independently of any Tableau product). Opening
+`gold_ghg_metrics.csv` directly in Tableau Public, by contrast, works cleanly (361 rows, 11 fields,
+verified against the Data Source preview). Since the user story marks the `.hyper` build as
+"optional but recommended" and the required criterion is that the *exported* file opens cleanly,
+the dashboard work from Issue #14 onward connects Tableau to the exported CSVs directly. The
+`.hyper` builder and its tests stay in the repo as working, verified infrastructure — the adapter
+component of the user story is delivered and correct — but the CSV, not the `.hyper` file, is what
+actually gets consumed by Tableau Public in this environment. Revisit this only if the project
+moves to a full Tableau Desktop/Server license, where `.hyper` extracts are fully supported.
