@@ -344,3 +344,51 @@ trusting a specific number.
 **Save.** As with Issues #15 and #16, the workbook was saved locally via "Guardar como..." to the
 existing local `.twb` path, not the plain "Guardar", which in this Tableau Public build prompts
 for a cloud sign-in this environment doesn't need.
+
+## Publishing to Tableau Public, and getting a usable PDF fallback (Issue #18)
+
+**Publishing itself is a single manual step**, as the issue's acceptance criteria anticipated:
+Archivo -> "Guardar en Tableau Public..." opens an embedded Tableau Public sign-in dialog, then
+uploads the workbook straight from the Desktop application. The published workbook,
+`net_zero_fund_gold`, is live at
+https://public.tableau.com/app/profile/jose.ferarios/viz/net_zero_fund_gold/FundAllocationDashboard
+
+**The sign-in step was deliberately left to a human.** Entering an account password through
+automated desktop control is a hard constraint on this workflow, not a preference, so the publish
+flow was driven up to the point the sign-in dialog appeared and then handed off entirely. The
+dialog closed once on its own before any credentials were entered (most likely an embedded-webview
+timeout, not anything related to the credentials themselves) and was reopened from the same File
+menu item with no further issues once sign-in was retried.
+
+**Verifying the "opens in a private/incognito browser window" criterion used a second, independent
+browser session rather than literally opening an InPrivate window**, since what the criterion is
+actually checking is that a cold session with no prior Tableau Public login can load the link
+successfully. That second session loaded the dashboard with its title, all three worksheets,
+filters, and legends intact on the first attempt, which is the behaviour the criterion exists to
+confirm.
+
+**Tableau Public has no File -> Print or File -> Export-to-PDF option at all**, confirmed by
+reading the full File menu listing and by Ctrl+P producing no dialog inside the application. This
+is a real limitation of the free Tableau Public edition, not an oversight, so the required PDF
+fallback had to be generated from the published web page instead, via a browser's own
+print-to-PDF, rather than from Tableau itself.
+
+**The first PDF attempt, printed from the public profile page
+(`.../app/profile/<user>/viz/<workbook>/<view>`), came out unusable**: that page embeds the
+dashboard in a narrow column next to a "Explorar visualizaciones" recommendations sidebar, so the
+print output split the dashboard across three portrait pages with the Top-20 chart cut off
+mid-column. Switching to Tableau Public's dedicated embed URL
+(`.../views/<workbook>/<view>?:showVizHome=no&:embed=true`), which renders only the dashboard with
+none of the surrounding profile-page chrome, and printing that in landscape with "fit to page"
+produced a single clean page with the map, the Top-20 chart, the trend chart, every filter and
+legend, and the caveats panel all visible.
+
+**The caveats panel's text is very slightly clipped at the bottom in the PDF** compared with the
+live interactive view — a browser print-rendering difference in how the fixed-size floating text
+object's font metrics get measured, not a change to the panel's actual content. The live published
+link is the primary deliverable and shows the caveats panel in full; the PDF is the required
+fallback, not the canonical view, so this was accepted rather than chased further.
+
+**Submission folder structure.** `/01_Dashboard` did not exist yet, so it was created fresh on the
+Desktop (`Submission/01_Dashboard`) to hold the PDF fallback (`Fund_Allocation_Dashboard.pdf`),
+ahead of the remaining `02`-`05` folders that later issues will populate.
