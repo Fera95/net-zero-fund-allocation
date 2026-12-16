@@ -41,6 +41,38 @@ from use_cases.compute_priority_index import compute_priority_index
 RENEWABLE_METRIC_TYPE = "capacity"
 RENEWABLE_YEAR = 2025
 
+# Known Gold-source data-quality issue, found while building the Issue #15 map
+# export's tooltip data. gold_waste_metrics.csv gives Kingston upon Thames
+# (E09000021) number_of_households = 3,723 against population_thousands = 172.7
+# -- about 46.4 people/household, versus 1.6-4.0 (median 2.76) for every other
+# England-only authority. That single bad household count inflates its derived
+# residual_kg_per_household_england_only to 8,185.1 kg (dataset mean 592.4,
+# next-highest 1,050.8 for Newham), which is what pushed Kingston to rank #3 in
+# the priority index reported in Issue #14.
+#
+# Treated here as missing data -- the same handling compute_priority_index
+# already applies to the 77 non-English authorities with no waste data at all
+# -- rather than kept as-is or guessed at with a replacement figure we can't
+# verify against the source. With this override, Kingston's priority_score
+# drops from 0.663530 to 0.519329 and its rank moves from #3 to #105. See
+# docs/Senior_Addendum.md for the full writeup.
+WASTE_DATA_QUALITY_NULLS = {
+    "E09000021": "residual_kg_per_household_england_only",  # Kingston upon Thames
+}
+
+
+def _apply_waste_data_quality_overrides(waste: pd.DataFrame) -> pd.DataFrame:
+    """Null out specific known-bad cells in the raw waste export (see
+    WASTE_DATA_QUALITY_NULLS) before anything downstream reads them. Applied here,
+    at the adapter boundary, rather than upstream in Gold: the Gold CSVs are treated
+    as an immutable external source (we don't own the Databricks notebook that
+    produces number_of_households), so the correction is made explicit and
+    documented where this pipeline consumes them, not by silently editing the file."""
+    waste = waste.copy()
+    for la_code, column in WASTE_DATA_QUALITY_NULLS.items():
+        waste.loc[waste["la_code"] == la_code, column] = pd.NA
+    return waste
+
 
 def build_priority_index_input(
     ghg: pd.DataFrame, renewable: pd.DataFrame, waste: pd.DataFrame
@@ -54,8 +86,12 @@ def build_priority_index_input(
       fan out rows.
     - waste: already one row per la_code, England-only (residual_kg_per_household
       is genuinely absent, not zero, for the ~74 non-English authorities --
-      left as NaN for compute_priority_index's reweighting to handle).
+      left as NaN for compute_priority_index's reweighting to handle). Also passed
+      through _apply_waste_data_quality_overrides first, which nulls out the one
+      known-bad cell documented in WASTE_DATA_QUALITY_NULLS above.
     """
+    waste = _apply_waste_data_quality_overrides(waste)
+
     renewable_current = (
         renewable[
             (renewable["metric_type"] == RENEWABLE_METRIC_TYPE)

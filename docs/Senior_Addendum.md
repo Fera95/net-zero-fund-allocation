@@ -72,6 +72,19 @@ dependency (see `tests/test_hyper_extract_builder.py`, which opens the produced 
 with the same engine Tableau Desktop uses and reads rows back, including a real null round-tripping
 correctly as SQL `NULL`).
 
+## Data-quality correction: Kingston upon Thames's waste figure, and its effect on Issue #14's reported ranking (Issue #15)
+
+**What was found.**
+While building the Issue #15 map export's unit-labelled tooltip data, `residual_kg_per_household_england_only` for Kingston upon Thames (`E09000021`) was 8,185.1 kg — against a dataset mean of 592.4 and a next-highest value of 1,050.8 (Newham). Tracing it back: `gold_waste_metrics.csv` gives Kingston a `number_of_households` of 3,723 against a `population_thousands` of 172.7, i.e. ~46.4 people per household. Every other England-only authority (283 rows) falls between 1.6 and 4.0 people per household, median 2.76. This is a single, isolated, implausible value — almost certainly an error in the source household count (e.g. a dropped digit; a population of 172,700 at the UK's ~2.3-person average household size implies roughly 70-75k households, not 3,723), not a genuine extreme.
+
+**Why this isn't just a tooltip cosmetics issue.**
+`residual_kg_per_household_england_only` feeds the waste lane directly (`use_cases/compute_priority_index.py`). With the bad figure, Kingston's `waste_score` normalises to 1.000 (the dataset maximum), giving `priority_score = 0.663530` and **rank #3** — the exact ranking already reported as a deliverable in Issue #14. Left uncorrected, it would also have surfaced as a glaringly implausible 8,185.1 kg/household figure on the Issue #15 map's tooltip, next to neighbouring authorities in the hundreds.
+
+**Correction applied, and the alternative rejected.**
+`residual_kg_per_household_england_only` is nulled for Kingston specifically (`adapters/tableau/export_priority_index.py::WASTE_DATA_QUALITY_NULLS`), which triggers the same climate/renewable reweighting `compute_priority_index` already applies to the 77 non-English authorities with no waste data at all — rather than guessing a corrected household count we have no source for, or leaving the figure as-is with a caveat. **Rejected**: leaving it as-is and documenting it as a known caveat was considered, but a board-facing ranking and map should not knowingly carry a number known to be wrong when the honest alternative (treat as missing, like every other gap in this same column) was already a precedent set by this pipeline. `recycling_rate_pct_england_only` — Kingston's other waste-derived tooltip field — is **not** touched by this override: it's derived from recycling vs. residual tonnage, not household count, and has no known defect.
+
+**Effect on Kingston's reported result**: `priority_score` 0.663530 → 0.519329, **rank #3 → #105**. The fix is applied at the adapter boundary (not by editing the Gold CSV), since the Gold export is treated as an immutable external source this pipeline doesn't own.
+
 **Finding: Tableau Public refuses a locally-built `.hyper` file, so the dashboard connects to CSV instead.**
 Opening `net_zero_fund_gold.hyper` in Tableau Public 2026.3 (the free edition available for this
 assessment) fails with *"Este libro de trabajo no se puede abrir con Tableau Public. Actualice a

@@ -75,3 +75,48 @@ def test_output_has_required_columns_for_compute_priority_index():
 
     merged = build_priority_index_input(_sample_ghg(), _sample_renewable(), _sample_waste())
     assert set(REQUIRED_COLUMNS).issubset(set(merged.columns))
+
+
+def test_known_data_quality_override_nulls_kingston_residual_waste():
+    """Kingston upon Thames (E09000021) has a corrupt number_of_households figure in
+    the raw Gold export that inflates residual_kg_per_household_england_only to an
+    implausible 8,185.1 kg (see WASTE_DATA_QUALITY_NULLS). The adapter must null this
+    specific cell -- same treatment as a non-English authority with no waste data at
+    all -- regardless of whatever value the raw CSV happens to carry."""
+    ghg = pd.DataFrame(
+        {
+            "la_code": ["E06000001", "E09000021"],
+            "la_name": ["Hartlepool", "Kingston upon Thames"],
+            "emissions_per_capita_t_co2e": [3.2, 1.1],
+            "pct_change_2019_2024": [-10.0, -5.0],
+        }
+    )
+    renewable = pd.DataFrame(
+        {
+            "la_code": ["E06000001", "E09000021"],
+            "year": [2025, 2025],
+            "metric_type": ["capacity", "capacity"],
+            "capacity_or_generation_per_capita": [0.5, 0.05],
+        }
+    )
+    waste = pd.DataFrame(
+        {
+            "la_code": ["E06000001", "E09000021"],
+            "residual_kg_per_household_england_only": [250.0, 8185.1],  # Kingston's bad figure
+        }
+    )
+
+    merged = build_priority_index_input(ghg, renewable, waste)
+    by_code = merged.set_index("la_code")
+
+    assert by_code.loc["E06000001", "residual_kg_per_household_england_only"] == 250.0
+    assert pd.isna(by_code.loc["E09000021", "residual_kg_per_household_england_only"])
+
+
+def test_data_quality_override_does_not_mutate_the_caller_s_waste_dataframe():
+    waste = _sample_waste()
+    waste_before = waste.copy()
+
+    build_priority_index_input(_sample_ghg(), _sample_renewable(), waste)
+
+    pd.testing.assert_frame_equal(waste, waste_before)
