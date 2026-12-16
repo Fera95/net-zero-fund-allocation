@@ -5,6 +5,7 @@
 | GHG emissions | DESNZ | https://www.gov.uk/government/statistics/uk-local-authority-and-regional-greenhouse-gas-emissions-statistics-2005-to-2024 | 2005–2024 release | 14 Dec 2026 |
 | Renewable electricity | DESNZ | https://www.gov.uk/government/statistics/regional-renewable-statistics | 2014–2025 release | 14 Dec 2026 |
 | Waste collection | Defra | https://www.gov.uk/government/statistics/local-authority-collected-waste-management-annual-results | 2024/25 | 14 Dec 2026 |
+| Local Authority District centroids (map plotting, Issue #15) | ONS Open Geography Portal | https://open-geography-portalx-ons.hub.arcgis.com/datasets/ons::local-authority-districts-may-2023-boundaries-uk-buc | May 2023 (LAD23CD) | 16 Dec 2026 |
 | Optional extension dataset | TBD | TBD | TBD | Not yet decided |
 
 ## Notes

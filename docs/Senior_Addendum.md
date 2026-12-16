@@ -85,6 +85,43 @@ While building the Issue #15 map export's unit-labelled tooltip data, `residual_
 
 **Effect on Kingston's reported result**: `priority_score` 0.663530 → 0.519329, **rank #3 → #105**. The fix is applied at the adapter boundary (not by editing the Gold CSV), since the Gold export is treated as an immutable external source this pipeline doesn't own.
 
+## Map view: Tableau Public's built-in geocoding covers only 44% of current UK local authorities (Issue #15)
+
+**Live-tested, not assumed.** Before building the map sheet, `La Name` was assigned the
+"Provincia/Municipio/Condado" (County) Geographic Role in the real Tableau Public 2026.3
+workbook, with "País/Región" fixed to Reino Unido, and Tableau's own "Editar
+ubicaciones" dialog was opened to read the match count directly. Result: 201 of 361
+authorities (56%) came back "No reconocido" -- only 160 (44%) matched Tableau Public's
+free built-in place database. This lines up with the reorganisation risk flagged in
+`Boundary_Mapping_Notes.md`: the May-2023 unitary authorities (Cumberland, Westmorland
+and Furness, North Yorkshire, Somerset) and Scottish/Northern Irish naming conventions
+are exactly the kind of geography Tableau's consumer-grade geocoder tends to miss.
+
+**Rejected: a filled/symbol map built on Tableau's own geocoding.** 56% of UK local
+authorities missing from a map whose entire point is "regional patterns visible at a
+glance" (US-15) would be a worse deliverable than no map at all, and manually resolving
+201 "No reconocido" rows one by one in the Edit Locations dialog has no reproducible
+record of what was matched to what -- the opposite of this project's standard for
+traceable, re-runnable transformations.
+
+**Chosen: join exact lat/long from ONS's own published centroid lookup, by la_code.**
+`adapters/tableau/reference_data/lad23_centroids.csv` is ONS's Local Authority District
+(May 2023) Boundaries UK BUC dataset (see `Data_Source_References.md`), keyed on the
+same GSS `la_code` already used throughout this pipeline -- not on name matching, so
+boundary-reorg naming differences can't cause a miss. Joined in
+`adapters/tableau/export_priority_map.py::build_priority_map_output`. One further
+mismatch surfaced here: Barnsley/Sheffield's ONS centroid codes (`E08000016`/
+`E08000019`) differ from the codes our Gold sources already standardised on
+(`E08000038`/`E08000039`, from the Issue #8 fix) -- handled with
+`CENTROID_CODE_FIXES`, the same pattern as that earlier fix, rather than re-deriving it.
+**Result: 0 of 361 authorities missing lat/long** (verified by the export script's own
+output, not assumed) -- every authority plots, full stop. The map in Tableau is built
+as a symbol map (one point per authority, sized/coloured by `priority_score`) rather
+than a filled/polygon map, since only coordinates -- not boundary geometry -- were
+pulled in; a filled map would additionally need the full polygon boundaries, which
+wasn't necessary to satisfy US-15's criteria (shading/sizing by score, colour-blind-safe
+palette, labelled units in every tooltip).
+
 **Finding: Tableau Public refuses a locally-built `.hyper` file, so the dashboard connects to CSV instead.**
 Opening `net_zero_fund_gold.hyper` in Tableau Public 2026.3 (the free edition available for this
 assessment) fails with *"Este libro de trabajo no se puede abrir con Tableau Public. Actualice a
