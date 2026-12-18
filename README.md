@@ -3,6 +3,7 @@
 Analytics Services Technical Assessment (Senior Specialist Analytics Developer) — a Databricks → Tableau pipeline recommending how to allocate a fictional **£50M UK Local Net Zero Acceleration Fund** across local authorities and three programme lanes (Emissions Reduction, Renewable Deployment, Waste & Circular Economy).
 
 - **Dashboard:** https://public.tableau.com/app/profile/jose.ferarios
+- **Project pitch (start here):** [`docs/Project_Pitch_Overview.md`](docs/Project_Pitch_Overview.md) — problem, challenges, the three £-split plans considered, the solution, and alternative planning, in one read
 - **Full write-up:** [`docs/Written_Summary.md`](docs/Written_Summary.md) · [`docs/Senior_Addendum_Submission.md`](docs/Senior_Addendum_Submission.md)
 
 ## What this is
@@ -66,6 +67,7 @@ pytest tests/ -q   # 32 tests, ~1 second
 
 | File | What it is |
 |---|---|
+| `Project_Pitch_Overview.md` | Problem → Challenges → Action Plans → Solution → Alternative Planning → Conclusions, in one read (companion to the slide deck) |
 | `Written_Summary.md` | Methodology, shortlist rationale, £-split options, AI tool usage |
 | `Senior_Addendum_Submission.md` | Architecture, QA/governance, methodology trade-offs, coaching notes |
 | `Allocation_Split_Option_A_*.md` / `Option_B_*.md` | Full write-ups for the two £-split options not chosen |
